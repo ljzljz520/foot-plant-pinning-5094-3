@@ -1,0 +1,9 @@
+{
+  "name": "stage-footprint-clearance",
+  "version": "1.0.0",
+  "private": true,
+  "description": "舞台脚印的清场验收 —— 图形化操作与结算",
+  "scripts": {
+    "test": "node tests/engine.test.js"
+  }
+}

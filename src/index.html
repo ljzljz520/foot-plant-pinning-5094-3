@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>舞台脚印的清场验收</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>舞台脚印的清场验收</h1>
+      <div class="sub">可擦脚印层 · 现场承诺主导决策 · 另行参照核对实际产出</div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button data-screen="home" class="active">入口</button>
+      <button data-screen="plan">重排开幕时限</button>
+      <button data-screen="stage">清场验收现场</button>
+      <button data-screen="references">参照中心</button>
+      <button data-screen="spike">足底钉扎试玩</button>
+      <button data-screen="records">交接与读回</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- 入口 -->
+    <section class="screen active" id="screen-home">
+      <div class="cards">
+        <div class="card">
+          <h3>新开一场清场验收</h3>
+          <p>生成带随机种子的台板：两排重合脚印（演员返身 / 下一幕就位）、三块防滑垫（全场仅可掀起一块查证）、两块残留绊脚垫与两条布景移景线。</p>
+          <div class="field">
+            <label>现场负责人</label>
+            <input id="new-operator" value="现场清洁员（甲）" />
+          </div>
+          <div class="field">
+            <label>随机种子（留空则随机）</label>
+            <input id="new-seed" type="number" placeholder="例如 42" />
+          </div>
+          <button class="btn" id="btn-new-session">进入现场</button>
+          <button class="btn secondary" id="btn-continue-session">继续当前场次</button>
+        </div>
+        <div class="card">
+          <h3>重排一份开幕时限</h3>
+          <p>把演员抵达台标、清洁移交、移景开幕三个现场承诺改成可编辑时限。现场承诺到点会暂停操作并要求明确决策，让承诺而非惯性主导选择。</p>
+          <button class="btn secondary" data-goto="plan">去重排时限</button>
+        </div>
+        <div class="card">
+          <h3>足底钉扎试玩入口</h3>
+          <p>独立沙盒：在脚印上布足底钉扎，验证哪些下一幕走位线能在清扫中保住。每次试玩都绑定清场材料编号，下一人可复核验收用过哪份材料。</p>
+          <button class="btn secondary" data-goto="spike">进入试玩</button>
+        </div>
+        <div class="card">
+          <h3>交接与读回</h3>
+          <p>换人后可故意延后交接再走完全程；导出带哈希链的交接包，再次读回时逐条校验参照、交接与操作记录是否被改动。</p>
+          <button class="btn secondary" data-goto="records">打开交接台</button>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:16px">
+        <h3>历史场次</h3>
+        <div id="session-list"></div>
+      </div>
+    </section>
+
+    <!-- 时限重排 -->
+    <section class="screen" id="screen-plan">
+      <div class="panel">
+        <h3>重排开幕时限（单位：距开幕剩余分钟；数字越小越临近开幕）</h3>
+        <p class="hint">开幕倒计时初始为 <span id="plan-start-clock"></span> 分钟。承诺按时间顺序排列，现场先到的承诺先要求决策。</p>
+        <div id="plan-editor"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="btn-save-plan">保存并重开一场</button>
+          <button class="btn secondary" id="btn-reset-plan">恢复默认时限</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 现场 -->
+    <section class="screen" id="screen-stage">
+      <div id="stage-empty" class="empty">当前没有进行中的场次，请先到「入口」新开一场。</div>
+      <div id="stage-live" style="display:none">
+        <div class="stat-bar">
+          <div class="stat"><div class="k">距开幕（分钟）</div><div class="v" id="stat-clock">–</div></div>
+          <div class="stat"><div class="k">待结论脚印</div><div class="v" id="stat-open">–</div></div>
+          <div class="stat"><div class="k">防滑垫已掀起</div><div class="v" id="stat-mats">–</div></div>
+          <div class="stat"><div class="k">残留绊脚垫</div><div class="v" id="stat-trips">–</div></div>
+          <div class="stat"><div class="k">现场负责人</div><div class="v" style="font-size:14px" id="stat-operator">–</div></div>
+        </div>
+        <div class="layout">
+          <div class="stage-wrap">
+            <svg class="stage" id="stage-svg" viewBox="0 0 640 640" aria-label="台板示意图"></svg>
+            <p class="hint" id="stage-legend"></p>
+          </div>
+          <div class="side">
+            <div class="panel">
+              <h3>现场承诺（到点即主导决策）</h3>
+              <div class="commitment-list" id="commitment-list"></div>
+            </div>
+            <div class="panel">
+              <h3>操作（先在台板上点选脚印 / 垫子 / 绊脚垫 / 布景）</h3>
+              <div class="pill-actions" id="action-bar"></div>
+              <div id="selection-info" class="hint" style="margin-top:8px"></div>
+            </div>
+            <div class="panel">
+              <h3>走场与移景</h3>
+              <div class="pill-actions">
+                <button class="btn secondary" id="btn-walk-cleaner">清洁组走完全程</button>
+                <button class="btn secondary" id="btn-walk-props">道具组走完全程</button>
+                <button class="btn warn" id="btn-handoff-now">换人 / 延后交接</button>
+                <button class="btn good" id="btn-settle">提交验收结算</button>
+              </div>
+            </div>
+            <div class="panel">
+              <h3>操作流水</h3>
+              <div class="log" id="stage-log"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 参照中心 -->
+    <section class="screen" id="screen-references">
+      <div class="panel">
+        <h3>另行采集的参照</h3>
+        <p class="hint">参照在操作之外单独采集，内含完整材料清单与材料编号（SHA-256）。每次实际交出产出时，用它核对产出哈希与材料编号是否一致。</p>
+        <div class="row">
+          <button class="btn" id="btn-collect-ref">为当前场次另行采集参照</button>
+          <button class="btn secondary" id="btn-verify-latest">核对最近一次交接产出</button>
+        </div>
+        <div id="reference-list" style="margin-top:14px"></div>
+      </div>
+    </section>
+
+    <!-- 钉扎试玩 -->
+    <section class="screen" id="screen-spike">
+      <div class="panel">
+        <h3>足底钉扎试玩</h3>
+        <p class="hint">点击格子布 / 撤足底钉扎。带「下」的是下一幕走位线（必须保住），带「返」的是返身脚印（可擦）。试玩使用的材料编号可关联某场清场验收，供下一人复核。</p>
+        <div class="row">
+          <label class="hint">试玩种子 <input id="spike-seed" type="number" value="7" style="width:90px;margin-left:6px" /></label>
+          <button class="btn secondary" id="btn-spike-new">新开试玩</button>
+          <button class="btn" id="btn-spike-run">执行清扫并结算</button>
+        </div>
+        <div class="field">
+          <label>关联清场材料编号（可从参照中心复制；留空则仅记录试玩自身材料）</label>
+          <input id="spike-source-material" placeholder="粘贴清场验收的材料编号" />
+        </div>
+        <div id="spike-board" class="spike-grid" style="margin:14px 0"></div>
+        <div id="spike-result"></div>
+        <h3 style="margin-top:18px">历史试玩（下一人复核入口）</h3>
+        <div id="spike-history"></div>
+      </div>
+    </section>
+
+    <!-- 交接与读回 -->
+    <section class="screen" id="screen-records">
+      <div class="panel">
+        <h3>换人、延后交接与读回</h3>
+        <div class="cards" style="margin-bottom:14px">
+          <div class="card">
+            <h3>换人并交接</h3>
+            <div class="field"><label>下一位负责人姓名</label><input id="next-operator" value="现场清洁员（乙）" /></div>
+            <div class="field"><label>故意延后交接（分钟，压缩移景时间）</label><input id="handoff-delay" type="number" value="6" min="0" /></div>
+            <div class="field"><label>交接说明</label><textarea id="handoff-note" rows="2">换人后读回「舞台脚印的清场验收」，故意延后交接再走完全程。</textarea></div>
+            <button class="btn warn" id="btn-do-handoff">执行换人交接</button>
+          </div>
+          <div class="card">
+            <h3>导出 / 导入交接包</h3>
+            <p class="hint">交接包内含状态、哈希链、参照与交接记录，并附整体哈希，供离场后的人再次读回核对。</p>
+            <button class="btn secondary" id="btn-export-bundle">导出交接包（JSON）</button>
+            <div class="field" style="margin-top:10px"><label>粘贴交接包文本读回</label><textarea id="bundle-input" rows="4" placeholder='{"version":1,...}'></textarea></div>
+            <button class="btn" id="btn-readback">读回并校验</button>
+          </div>
+        </div>
+        <h3>本场交接记录</h3>
+        <div id="handoff-list"></div>
+        <h3 style="margin-top:16px">读回报告</h3>
+        <div id="readback-report" class="hint">尚未读回。</div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal" id="modal-box"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script src="core.js"></script>
+  <script src="storage.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
